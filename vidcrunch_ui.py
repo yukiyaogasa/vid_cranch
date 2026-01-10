@@ -8,6 +8,12 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 
+try:
+    from tkinterdnd2 import TkinterDnD, DND_FILES
+    HAS_DND = True
+except ImportError:
+    HAS_DND = False
+
 from vidcrunch_core import VideoConverter, check_ffmpeg, get_video_files
 
 
@@ -34,26 +40,36 @@ class VidCrunchApp:
         subtitle_label.pack(pady=(0, 20))
 
         # Input directory
-        input_frame = ttk.LabelFrame(main_frame, text="Input Directory", padding="10")
+        input_label_text = "Input Directory"
+        if HAS_DND:
+            input_label_text += " (drop folder here)"
+        input_frame = ttk.LabelFrame(main_frame, text=input_label_text, padding="10")
         input_frame.pack(fill=tk.X, pady=(0, 10))
 
         self.input_var = tk.StringVar()
-        input_entry = ttk.Entry(input_frame, textvariable=self.input_var)
-        input_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 10))
+        self.input_entry = ttk.Entry(input_frame, textvariable=self.input_var)
+        self.input_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 10))
 
         input_btn = ttk.Button(input_frame, text="Browse...", command=self.browse_input)
         input_btn.pack(side=tk.RIGHT)
 
         # Output directory
-        output_frame = ttk.LabelFrame(main_frame, text="Output Directory", padding="10")
+        output_label_text = "Output Directory"
+        if HAS_DND:
+            output_label_text += " (drop folder here)"
+        output_frame = ttk.LabelFrame(main_frame, text=output_label_text, padding="10")
         output_frame.pack(fill=tk.X, pady=(0, 10))
 
         self.output_var = tk.StringVar()
-        output_entry = ttk.Entry(output_frame, textvariable=self.output_var)
-        output_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 10))
+        self.output_entry = ttk.Entry(output_frame, textvariable=self.output_var)
+        self.output_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 10))
 
         output_btn = ttk.Button(output_frame, text="Browse...", command=self.browse_output)
         output_btn.pack(side=tk.RIGHT)
+
+        # Setup drag and drop if available
+        if HAS_DND:
+            self.setup_dnd()
 
         # Target size
         size_frame = ttk.LabelFrame(main_frame, text="Target Size", padding="10")
@@ -113,6 +129,33 @@ class VidCrunchApp:
         directory = filedialog.askdirectory(title="Select Output Directory")
         if directory:
             self.output_var.set(directory)
+
+    def setup_dnd(self):
+        self.input_entry.drop_target_register(DND_FILES)
+        self.input_entry.dnd_bind('<<Drop>>', self.on_input_drop)
+        self.output_entry.drop_target_register(DND_FILES)
+        self.output_entry.dnd_bind('<<Drop>>', self.on_output_drop)
+
+    def parse_drop_path(self, event):
+        path = event.data
+        # Handle paths wrapped in braces (macOS/Linux with spaces)
+        if path.startswith('{') and path.endswith('}'):
+            path = path[1:-1]
+        return Path(path)
+
+    def on_input_drop(self, event):
+        path = self.parse_drop_path(event)
+        if path.is_dir():
+            self.input_var.set(str(path))
+        elif path.is_file():
+            self.input_var.set(str(path.parent))
+
+    def on_output_drop(self, event):
+        path = self.parse_drop_path(event)
+        if path.is_dir():
+            self.output_var.set(str(path))
+        elif path.is_file():
+            self.output_var.set(str(path.parent))
 
     def log(self, message: str):
         self.log_text.config(state=tk.NORMAL)
@@ -266,7 +309,10 @@ def main():
         )
         return
 
-    root = tk.Tk()
+    if HAS_DND:
+        root = TkinterDnD.Tk()
+    else:
+        root = tk.Tk()
     app = VidCrunchApp(root)
     root.mainloop()
 
