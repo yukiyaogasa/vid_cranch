@@ -18,6 +18,7 @@ DND_PATH=$(python -c "import tkinterdnd2; print(tkinterdnd2.__path__[0])")
 echo "Building .app bundle..."
 pyinstaller --windowed \
     --name "$APP_NAME" \
+    --icon "VidCrunch.icns" \
     --add-data "$DND_PATH:tkinterdnd2" \
     --collect-all tkinterdnd2 \
     vidcrunch_ui.py
