@@ -12,21 +12,66 @@ from typing import Callable, Optional
 VIDEO_EXTENSIONS = {'.mp4', '.mov', '.avi', '.mkv', '.m4v', '.mts', '.m2ts'}
 DEFAULT_TARGET_SIZE_MB = 100
 
+# Common paths where ffmpeg might be installed
+FFMPEG_SEARCH_PATHS = [
+    '/opt/homebrew/bin',      # Homebrew on Apple Silicon
+    '/usr/local/bin',         # Homebrew on Intel Mac / manual install
+    '/usr/bin',               # System install
+    '/opt/local/bin',         # MacPorts
+]
+
+# Cache for found ffmpeg/ffprobe paths
+_ffmpeg_path: Optional[str] = None
+_ffprobe_path: Optional[str] = None
+
+
+def _find_executable(name: str) -> Optional[str]:
+    """Find executable in common paths or PATH."""
+    # First check if it's in PATH
+    try:
+        result = subprocess.run(['which', name], capture_output=True, text=True)
+        if result.returncode == 0:
+            return result.stdout.strip()
+    except Exception:
+        pass
+
+    # Search in common paths
+    for search_path in FFMPEG_SEARCH_PATHS:
+        exe_path = Path(search_path) / name
+        if exe_path.exists() and os.access(exe_path, os.X_OK):
+            return str(exe_path)
+
+    return None
+
+
+def get_ffmpeg_path() -> Optional[str]:
+    """Get path to ffmpeg executable."""
+    global _ffmpeg_path
+    if _ffmpeg_path is None:
+        _ffmpeg_path = _find_executable('ffmpeg')
+    return _ffmpeg_path
+
+
+def get_ffprobe_path() -> Optional[str]:
+    """Get path to ffprobe executable."""
+    global _ffprobe_path
+    if _ffprobe_path is None:
+        _ffprobe_path = _find_executable('ffprobe')
+    return _ffprobe_path
+
 
 def check_ffmpeg() -> bool:
     """Check if ffmpeg is installed."""
-    try:
-        subprocess.run(['ffmpeg', '-version'], capture_output=True)
-        subprocess.run(['ffprobe', '-version'], capture_output=True)
-        return True
-    except FileNotFoundError:
-        return False
+    return get_ffmpeg_path() is not None and get_ffprobe_path() is not None
 
 
 def get_video_duration(file_path: Path) -> float:
     """Get video duration in seconds using ffprobe."""
+    ffprobe = get_ffprobe_path()
+    if not ffprobe:
+        raise RuntimeError("ffprobe not found")
     cmd = [
-        'ffprobe', '-v', 'error',
+        ffprobe, '-v', 'error',
         '-show_entries', 'format=duration',
         '-of', 'default=noprint_wrappers=1:nokey=1',
         str(file_path)
@@ -166,10 +211,15 @@ def compress_video(
 
     null_output = '/dev/null' if os.name != 'nt' else 'NUL'
 
+    ffmpeg = get_ffmpeg_path()
+    if not ffmpeg:
+        log("ffmpeg not found")
+        return False
+
     # Pass 1
     log("Pass 1/2 (analyzing):")
     pass1_cmd = [
-        'ffmpeg', '-y', '-i', str(input_path),
+        ffmpeg, '-y', '-i', str(input_path),
         '-c:v', 'libx264', '-preset', 'medium',
         '-b:v', f'{video_bitrate_kbps}k',
         '-pass', '1',
@@ -188,7 +238,7 @@ def compress_video(
     # Pass 2
     log("Pass 2/2 (compressing):")
     pass2_cmd = [
-        'ffmpeg', '-y', '-i', str(input_path),
+        ffmpeg, '-y', '-i', str(input_path),
         '-c:v', 'libx264', '-preset', 'medium',
         '-b:v', f'{video_bitrate_kbps}k',
         '-pass', '2',
