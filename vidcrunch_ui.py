@@ -14,7 +14,7 @@ try:
 except ImportError:
     HAS_DND = False
 
-from vidcrunch_core import VideoConverter, check_ffmpeg, get_video_files
+from vidcrunch_core import VideoConverter, check_ffmpeg, get_video_files_from_input
 
 
 class VidCrunchApp:
@@ -39,10 +39,10 @@ class VidCrunchApp:
         subtitle_label = ttk.Label(main_frame, text="Crunch your videos down to size", font=('Helvetica', 12))
         subtitle_label.pack(pady=(0, 20))
 
-        # Input directory
-        input_label_text = "Input Directory"
+        # Input (file or directory)
+        input_label_text = "Input"
         if HAS_DND:
-            input_label_text += " (drop folder here)"
+            input_label_text += " (drop file/folder)"
         input_frame = ttk.LabelFrame(main_frame, text=input_label_text, padding="10")
         input_frame.pack(fill=tk.X, pady=(0, 10))
 
@@ -50,8 +50,11 @@ class VidCrunchApp:
         self.input_entry = ttk.Entry(input_frame, textvariable=self.input_var)
         self.input_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 10))
 
-        input_btn = ttk.Button(input_frame, text="Browse...", command=self.browse_input)
-        input_btn.pack(side=tk.RIGHT)
+        input_file_btn = ttk.Button(input_frame, text="File", command=self.browse_input_file)
+        input_file_btn.pack(side=tk.RIGHT, padx=(5, 0))
+
+        input_dir_btn = ttk.Button(input_frame, text="Folder", command=self.browse_input_dir)
+        input_dir_btn.pack(side=tk.RIGHT)
 
         # Output directory
         output_label_text = "Output Directory"
@@ -120,7 +123,13 @@ class VidCrunchApp:
         self.stop_btn = ttk.Button(btn_frame, text="Stop", command=self.stop_processing, state=tk.DISABLED)
         self.stop_btn.pack(side=tk.LEFT, padx=(10, 0))
 
-    def browse_input(self):
+    def browse_input_file(self):
+        filetypes = [("Video files", "*.mp4 *.mov *.avi *.mkv *.m4v *.mts *.m2ts"), ("All files", "*.*")]
+        file = filedialog.askopenfilename(title="Select Video File", filetypes=filetypes)
+        if file:
+            self.input_var.set(file)
+
+    def browse_input_dir(self):
         directory = filedialog.askdirectory(title="Select Input Directory")
         if directory:
             self.input_var.set(directory)
@@ -145,10 +154,8 @@ class VidCrunchApp:
 
     def on_input_drop(self, event):
         path = self.parse_drop_path(event)
-        if path.is_dir():
+        if path.exists():
             self.input_var.set(str(path))
-        elif path.is_file():
-            self.input_var.set(str(path.parent))
 
     def on_output_drop(self, event):
         path = self.parse_drop_path(event)
@@ -170,19 +177,19 @@ class VidCrunchApp:
         self.progress_label.config(text="0%")
 
     def start_processing(self):
-        input_dir = self.input_var.get().strip()
+        input_path = self.input_var.get().strip()
         output_dir = self.output_var.get().strip()
 
-        if not input_dir:
-            messagebox.showerror("Error", "Please select an input directory")
+        if not input_path:
+            messagebox.showerror("Error", "Please select input file or folder")
             return
 
         if not output_dir:
             messagebox.showerror("Error", "Please select an output directory")
             return
 
-        if not Path(input_dir).exists():
-            messagebox.showerror("Error", "Input directory does not exist")
+        if not Path(input_path).exists():
+            messagebox.showerror("Error", "Input does not exist")
             return
 
         try:
@@ -194,9 +201,9 @@ class VidCrunchApp:
             return
 
         # Check for videos
-        video_files = get_video_files(Path(input_dir))
+        video_files = get_video_files_from_input(Path(input_path))
         if not video_files:
-            messagebox.showinfo("Info", "No video files found in the input directory")
+            messagebox.showinfo("Info", "No video files found")
             return
 
         self.start_btn.config(state=tk.DISABLED, text="Crunching...")
@@ -208,7 +215,7 @@ class VidCrunchApp:
 
         thread = threading.Thread(
             target=self.run_converter,
-            args=(Path(input_dir), Path(output_dir), target_size),
+            args=(Path(input_path), Path(output_dir), target_size),
             daemon=True
         )
         thread.start()
@@ -222,7 +229,7 @@ class VidCrunchApp:
         self.progress_var.set(percent)
         self.progress_label.config(text=f"{percent:.0f}%")
 
-    def run_converter(self, input_dir: Path, output_dir: Path, target_size: float):
+    def run_converter(self, input_path: Path, output_dir: Path, target_size: float):
         self.current_file_index = 0
         self.total_files = 0
 
@@ -282,8 +289,8 @@ class VidCrunchApp:
             self.root.after(0, lambda: self.log(f"All done! {success_count} compressed, {skip_count} copied"))
             self.root.after(0, self.processing_complete)
 
-        self.converter.process_directory(
-            input_dir, output_dir, target_size,
+        self.converter.process_input(
+            input_path, output_dir, target_size,
             on_file_start=on_file_start,
             on_file_progress=on_file_progress,
             on_file_complete=on_file_complete,

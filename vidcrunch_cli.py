@@ -10,8 +10,7 @@ from pathlib import Path
 from vidcrunch_core import (
     VideoConverter,
     check_ffmpeg,
-    get_video_files,
-    get_file_size_mb,
+    get_video_files_from_input,
     DEFAULT_TARGET_SIZE_MB,
 )
 
@@ -20,7 +19,7 @@ def main():
     parser = argparse.ArgumentParser(
         description='Compress videos to a target size (default: 100MB)'
     )
-    parser.add_argument('input_dir', help='Directory containing videos to compress')
+    parser.add_argument('input', help='Video file or directory to compress')
     parser.add_argument('output_dir', help='Directory to save compressed videos')
     parser.add_argument(
         '-s', '--size', type=float, default=DEFAULT_TARGET_SIZE_MB,
@@ -34,23 +33,19 @@ def main():
         print("Install with: brew install ffmpeg")
         sys.exit(1)
 
-    input_dir = Path(args.input_dir).resolve()
+    input_path = Path(args.input).resolve()
     output_dir = Path(args.output_dir).resolve()
 
-    if not input_dir.exists():
-        print(f"Error: Input directory does not exist: {input_dir}")
+    if not input_path.exists():
+        print(f"Error: Input does not exist: {input_path}")
         sys.exit(1)
 
-    if not input_dir.is_dir():
-        print(f"Error: Input path is not a directory: {input_dir}")
-        sys.exit(1)
-
-    video_files = get_video_files(input_dir)
+    video_files = get_video_files_from_input(input_path)
     if not video_files:
-        print(f"No video files found in {input_dir}")
+        print(f"No video files found: {input_path}")
         sys.exit(0)
 
-    print(f"Input:  {input_dir}")
+    print(f"Input:  {input_path}")
     print(f"Output: {output_dir}")
     print(f"Target: {args.size}MB")
     print(f"Found {len(video_files)} video(s) to process\n")
@@ -77,8 +72,8 @@ def main():
         print(f"Completed: {success_count} compressed, {skip_count} copied (already small)")
 
     converter = VideoConverter()
-    converter.process_directory(
-        input_dir, output_dir, args.size,
+    converter.process_input(
+        input_path, output_dir, args.size,
         on_file_start=on_file_start,
         on_file_progress=on_file_progress,
         on_file_complete=on_file_complete,

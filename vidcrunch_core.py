@@ -87,12 +87,28 @@ def get_file_size_mb(file_path: Path) -> float:
     return file_path.stat().st_size / (1024 * 1024)
 
 
+def is_video_file(path: Path) -> bool:
+    """Check if path is a video file."""
+    return path.is_file() and path.suffix.lower() in VIDEO_EXTENSIONS
+
+
 def get_video_files(directory: Path) -> list[Path]:
     """Get all video files in a directory."""
     return [
         f for f in directory.iterdir()
         if f.is_file() and f.suffix.lower() in VIDEO_EXTENSIONS
     ]
+
+
+def get_video_files_from_input(input_path: Path) -> list[Path]:
+    """Get video files from a file or directory path."""
+    if input_path.is_file():
+        if is_video_file(input_path):
+            return [input_path]
+        return []
+    elif input_path.is_dir():
+        return get_video_files(input_path)
+    return []
 
 
 def parse_ffmpeg_time(time_str: str) -> float:
@@ -267,9 +283,9 @@ class VideoConverter:
         """Request stop processing."""
         self.should_stop = True
 
-    def process_directory(
+    def process_input(
         self,
-        input_dir: Path,
+        input_path: Path,
         output_dir: Path,
         target_size_mb: float = DEFAULT_TARGET_SIZE_MB,
         on_file_start: Optional[Callable[[int, int, Path, float], None]] = None,
@@ -278,10 +294,10 @@ class VideoConverter:
         on_complete: Optional[Callable[[int, int], None]] = None,
     ):
         """
-        Process all videos in the input directory.
+        Process video file(s) from input path (file or directory).
 
         Args:
-            input_dir: Source directory containing videos
+            input_path: Source file or directory
             output_dir: Destination directory for compressed videos
             target_size_mb: Target file size in MB
             on_file_start: Callback(index, total, file_path, original_size_mb)
@@ -291,7 +307,7 @@ class VideoConverter:
         """
         self.should_stop = False
 
-        video_files = get_video_files(input_dir)
+        video_files = get_video_files_from_input(input_path)
         if not video_files:
             if on_complete:
                 on_complete(0, 0)
