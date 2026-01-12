@@ -200,6 +200,8 @@ def compress_video(
     Returns:
         True if successful, False otherwise.
     """
+    import tempfile
+
     def log(msg: str):
         if on_progress:
             on_progress(msg)
@@ -232,6 +234,9 @@ def compress_video(
         log("ffmpeg not found")
         return False
 
+    # Use temp directory for pass log files (fixes issue with DMG app)
+    passlog_path = Path(tempfile.gettempdir()) / f"ffmpeg2pass-{input_path.stem}"
+
     # Pass 1
     log("Pass 1/2 (analyzing):")
     pass1_cmd = [
@@ -239,6 +244,7 @@ def compress_video(
         '-c:v', 'libx264', '-preset', 'medium',
         '-b:v', f'{video_bitrate_kbps}k',
         '-pass', '1',
+        '-passlogfile', str(passlog_path),
         '-an', '-f', 'null', null_output
     ]
 
@@ -258,6 +264,7 @@ def compress_video(
         '-c:v', 'libx264', '-preset', 'medium',
         '-b:v', f'{video_bitrate_kbps}k',
         '-pass', '2',
+        '-passlogfile', str(passlog_path),
         '-c:a', 'aac', '-b:a', f'{audio_bitrate_kbps}k',
         str(output_path)
     ]
@@ -267,8 +274,11 @@ def compress_video(
         return False
 
     # Clean up pass log files
-    for f in Path('.').glob('ffmpeg2pass-*'):
-        f.unlink()
+    for f in Path(tempfile.gettempdir()).glob(f'ffmpeg2pass-{input_path.stem}*'):
+        try:
+            f.unlink()
+        except Exception:
+            pass
 
     return True
 
